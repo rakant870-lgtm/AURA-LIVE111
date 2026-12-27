@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080e19"><title>AURA LIVE | مشاهدة المباراة</title><link rel="stylesheet" href="style.css">
+<style>
+.source-list{display:flex;gap:9px;flex-wrap:wrap;padding:15px 20px;border-top:1px solid #223149}
+.source-choice{border:1px solid #2a3b53;background:#152338;color:#d8e3ef;padding:9px 14px;border-radius:9px;cursor:pointer;font:inherit;font-size:13px}
+.source-choice.active{background:#164b3d;border-color:#237b60;color:#a5f3d1}
+.player iframe,.player video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.player.has-media{padding:0;display:block;aspect-ratio:16/9}
+.player-message{padding:18px;text-align:center;color:#9aa9bd}
+</style></head>
+<body>
+<header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">A</span><span>AURA <b>LIVE</b></span></a><nav><a href="index.html">مباريات اليوم</a><a href="admin.html">إدارة المصادر</a></nav><span class="live-pill"><i></i> البث</span></header>
+<main class="container">
+<section class="hero compact"><div><p class="eyebrow">AURA LIVE · المشاهدة</p><h1>البث المباشر</h1><p class="muted">اختر أحد مصادر المشاهدة المتاحة للمباراة.</p></div><a class="back-link" href="index.html">← العودة للمباريات</a></section>
+<section class="player-card">
+ <div class="player" id="player"><div class="play-icon">▶</div><h2 id="playerTitle">البث غير متصل حاليًا</h2><p id="playerHint">لا توجد مصادر مشاهدة مضافة لهذه المباراة بعد.</p><span class="player-tag">مشغل البث</span></div>
+ <div class="match-info"><div><span class="muted small">المباراة المختارة</span><strong id="selectedMatch">اختر مباراة من صفحة مباريات اليوم</strong></div><span class="status upcoming" id="selectedStatus">بانتظار البث</span></div>
+ <div class="source-list" id="sourceList"><span class="muted small">جاري تحميل مصادر المشاهدة...</span></div>
+</section>
+<div class="below-player"><div><h2>تفاصيل المباراة</h2><p class="muted" id="selectedLeague">ارجع إلى مباريات اليوم واختر المباراة التي تريدها.</p><p class="muted small" id="fixtureInfo"></p></div><a class="button" href="index.html">مباريات اليوم</a></div>
+</main><footer>© <span id="year"></span> AURA LIVE</footer>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+const q=new URLSearchParams(location.search),fixtureId=q.get('fixture');
+const $=id=>document.getElementById(id);
+$('year').textContent=new Date().getFullYear();
+if(q.get('home')&&q.get('away'))$('selectedMatch').textContent=q.get('home')+' × '+q.get('away');
+if(q.get('league'))$('selectedLeague').textContent=q.get('league');
+if(q.get('status'))$('selectedStatus').textContent=q.get('status');
+$('fixtureInfo').textContent=fixtureId?'رقم المباراة: '+fixtureId:'';
+let hls=null;
+function stopPlayer(){if(hls){hls.destroy();hls=null;}}
+function showSource(source){
+ stopPlayer();const player=$('player');player.classList.add('has-media');player.innerHTML='';
+ if(source.type==='video'||/\\.(mp4|webm|ogg)(\\?|$)/i.test(source.url)){
+  const video=document.createElement('video');video.controls=true;video.playsInline=true;video.autoplay=false;player.append(video);
+  if(/\\.m3u8(\\?|$)/i.test(source.url)){
+   if(window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(source.url);hls.attachMedia(video);}
+   else if(video.canPlayType('application/vnd.apple.mpegurl'))video.src=source.url;
+   else showMessage('هذا المتصفح لا يدعم تشغيل صيغة HLS.');
+  }else video.src=source.url;
+ }else{
+  const frame=document.createElement('iframe');frame.src=source.url;frame.title=source.name||'مصدر المشاهدة';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;frame.referrerPolicy='no-referrer';frame.sandbox='allow-scripts allow-same-origin allow-presentation allow-forms';player.append(frame);
+ }
+}
+function showMessage(message){const p=$('player');p.classList.remove('has-media');p.innerHTML='<div class="play-icon">▶</div><h2>تعذر تشغيل المصدر</h2><p>'+message+'</p><span class="player-tag">مشغل البث</span>';}
+async function loadSources(){
+ if(!fixtureId){$('sourceList').textContent='افتح صفحة المباراة من قائمة مباريات اليوم لتحميل مصادرها.';return;}
+ try{
+  const r=await fetch('/api/sources?fixture='+encodeURIComponent(fixtureId));const d=await r.json();if(!r.ok)throw new Error(d.message||'تعذر تحميل المصادر');
+  const sources=Array.isArray(d.sources)?d.sources:[];
+  if(!sources.length){$('sourceList').innerHTML='<span class="muted small">لا توجد مصادر مشاهدة مضافة لهذه المباراة حتى الآن.</span>';return;}
+  $('sourceList').innerHTML='';
+  sources.forEach((s,i)=>{const b=document.createElement('button');b.className='source-choice'+(i===0?' active':'');b.textContent=s.name||('المصدر '+(i+1));b.addEventListener('click',()=>{document.querySelectorAll('.source-choice').forEach(x=>x.classList.remove('active'));b.classList.add('active');showSource(s);});$('sourceList').append(b);});
+  showSource(sources[0]);
+ }catch(e){$('sourceList').textContent=e.message;}
+}
+loadSources();
+</script></body></html>
